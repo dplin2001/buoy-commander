@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b1d33">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Buoy Commander</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand">⚓ Buoys</div>
+  <div id="connState" class="pill off">Not connected</div>
+  <button id="btnConnect" class="btn primary small">Connect</button>
+</header>
+
+<section id="status" aria-live="polite">
+  <div class="st-row">
+    <div class="st-name"><span id="stName">—</span> <span id="stHub" class="badge hidden">HUB</span></div>
+    <div class="st-cell"><b id="stVolts">–</b><small>battery</small></div>
+    <div class="st-cell"><b id="stSats">–</b><small>sats</small></div>
+    <div class="st-cell"><b id="stThrust">–</b><small>thrust</small></div>
+    <div class="st-cell"><b id="stDist">–</b><small>from anchor</small></div>
+  </div>
+  <div class="st-row2"><span id="stLine2">Connect to the hub to see its status.</span></div>
+  <div class="st-msg"><span class="lbl">Hub says:</span> <span id="stMsg">—</span></div>
+</section>
+
+<main>
+  <!-- MAP -->
+  <section class="tab active" id="tab-map">
+    <div id="map"></div>
+    <div class="map-tools">
+      <button class="btn small" id="btnOrigin">⊕ Origin</button>
+      <button class="btn small" id="btnPlace">＋ Place buoy</button>
+      <button class="btn small" id="btnListWps">↻ List WPs</button>
+      <button class="btn small" id="btnCenter">◎ Me</button>
+      <button class="btn small" id="btnLayer">🛰</button>
+    </div>
+    <div id="mapHint" class="map-hint">Set the origin, then drag a buoy to move it.</div>
+  </section>
+
+  <!-- DRIVE -->
+  <section class="tab" id="tab-drive">
+    <p class="note">Driving <b id="driveName">—</b>. Headings are <b>magnetic</b>. Tap a direction; tap <b>ANCHOR</b> to hold position.</p>
+    <div id="compass" class="compass"></div>
+    <div class="row">
+      <button class="btn big" id="btnToHub">⟲ Back to hub (4)</button>
+    </div>
+    <h3>Control which buoy?</h3>
+    <div id="driveBuoys" class="chips"></div>
+  </section>
+
+  <!-- FLEET -->
+  <section class="tab" id="tab-fleet">
+    <div class="grid2">
+      <button class="btn big warn" id="btnHome">🏠 All buoys to me</button>
+      <button class="btn big" id="btnAllWps">🎯 All to assigned WPs</button>
+      <button class="btn big" id="btnScan">🔍 Find buoys</button>
+      <button class="btn big" id="btnList2">📋 List WPs</button>
+      <button class="btn big" id="btnBind">📡 Bind spokes</button>
+      <button class="btn big" id="btnApple">🍎 Configure for Apple</button>
+      <button class="btn big" id="btnRow2">🔁 Row 2: lat/lon ⇄ origin</button>
+      <button class="btn big" id="btnCoarse">⇅ Coarse ⇄ fine</button>
+    </div>
+    <h3>Buoys</h3>
+    <div id="buoyList"></div>
+    <h3>Waypoints (from List WPs)</h3>
+    <div id="wpList" class="note">None yet. Tap “List WPs”.</div>
+  </section>
+
+  <!-- PAD -->
+  <section class="tab" id="tab-pad">
+    <p class="note">Exactly the Bluefruit Control Pad: press = finger down, release = finger up. Use this if a macro misbehaves.</p>
+    <div class="pad">
+      <div class="arrows">
+        <button class="pbtn" data-b="5" style="grid-area:u">▲</button>
+        <button class="pbtn" data-b="7" style="grid-area:l">◀</button>
+        <button class="pbtn" data-b="8" style="grid-area:r">▶</button>
+        <button class="pbtn" data-b="6" style="grid-area:d">▼</button>
+      </div>
+      <div class="nums">
+        <button class="pbtn" data-b="1">1</button><button class="pbtn" data-b="2">2</button>
+        <button class="pbtn" data-b="3">3</button><button class="pbtn" data-b="4">4</button>
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn" id="btnSendLoc">📍 Send my location once</button>
+      <label class="toggle"><input type="checkbox" id="chkStreamLoc"> Share location continuously (like Bluefruit “Location”)</label>
+    </div>
+    <div class="cheat">
+      <b>Cheat sheet:</b> arrows drive N/E/S/W · 1/2 = 30° left/right · 3 = anchor · 4 = Program Mode.<br>
+      In Program Mode: 1/3 scroll options · arrows pick values · 2 = save/exit · 4 = exit without saving.
+    </div>
+  </section>
+
+  <!-- LOG -->
+  <section class="tab" id="tab-log">
+    <div class="row">
+      <button class="btn small" id="btnLogClear">Clear</button>
+      <button class="btn small" id="btnLogCopy">Copy</button>
+      <label class="toggle"><input type="checkbox" id="chkRaw"> raw chunks</label>
+      <label class="toggle"><input type="checkbox" id="chkStatusLog"> status lines</label>
+    </div>
+    <div id="log" class="log"></div>
+  </section>
+
+  <!-- SETUP -->
+  <section class="tab" id="tab-setup">
+    <h3>Timing</h3>
+    <label class="field">Button hold (ms) <input type="number" id="setHold" min="20" max="1000"></label>
+    <label class="field">Gap after each press (ms) <input type="number" id="setGap" min="50" max="2000"></label>
+    <label class="field">Wait for hub echo (ms) <input type="number" id="setEcho" min="200" max="5000"></label>
+    <label class="toggle"><input type="checkbox" id="setRequireEcho"> Require hub confirmation text (safer; turn off only to run macros blind)</label>
+
+    <h3>Step sizes (used only when running blind)</h3>
+    <div class="grid2">
+      <label class="field">Coarse range (m) <input type="number" step="0.1" id="setCR"></label>
+      <label class="field">Coarse bearing (°) <input type="number" step="1" id="setCB"></label>
+      <label class="field">Fine range (m) <input type="number" step="0.1" id="setFR"></label>
+      <label class="field">Fine bearing (°) <input type="number" step="1" id="setFB"></label>
+    </div>
+    <label class="toggle"><input type="checkbox" id="setFine"> Hub is set to fine inputs</label>
+    <label class="field">Max presses for one value <input type="number" id="setMaxP" min="10" max="2000"></label>
+
+    <h3>Compass</h3>
+    <label class="toggle"><input type="checkbox" id="setDeclAuto"> Compute magnetic declination automatically (NOAA WMM2025)</label>
+    <label class="field">Declination (° east +, west −) <input type="number" step="0.1" id="setDecl"></label>
+    <p class="note" id="declNote"></p>
+
+    <h3>Hub</h3>
+    <label class="field">Hub buoy name (blank = auto, e.g. “Hub-8924”) <input type="text" id="setHubName" autocapitalize="off"></label>
+
+    <h3>Program Mode menu order</h3>
+    <p class="note">Macros count presses using this list, then confirm with the text the hub echoes. If your firmware differs, use “Learn menu from hub”.</p>
+    <div class="row">
+      <select id="setPreset"></select>
+      <button class="btn small" id="btnLearn">Learn menu from hub</button>
+    </div>
+    <ol id="menuList" class="menulist"></ol>
+
+    <div class="row">
+      <button class="btn small" id="btnResetSettings">Reset settings</button>
+      <button class="btn small" id="btnResetCourse">Clear map/course data</button>
+    </div>
+
+    <h3>Help</h3>
+    <div class="help">
+      <p><b>iPhone/iPad:</b> Safari can’t use Bluetooth. Install the free <b>Bluefy</b> browser from the App Store, open this page in Bluefy, tap <b>Connect</b> and choose the hub (the buoy with two antennas). Close Bluefruit Connect first: the hub takes one phone at a time.</p>
+      <p><b>Origin:</b> the hub measures everything from its <i>origin WP</i>. The app needs the same spot. Easiest: stand at the origin WP (or the buoy you made it from) and tap <b>⊕ Origin → Here</b>. Better: Fleet → “Row 2: lat/lon”, control the buoy that sits on the origin WP, then <b>⊕ Origin → Controlled buoy’s position</b>. Then <b>List WPs</b> to draw all WPs.</p>
+      <p><b>Moving a buoy:</b> drag its marker. The app works out range and magnetic bearing from the origin and presses: 4 → “Create WP using range/bearing” → arrows until the hub shows the range and bearing → 2, then 4 → “Assign WP to buoy” → pick buoy and new WP → 2. The buoy then drives there and anchors. Each new WP uses one of the hub’s 50 table slots; delete old ones from time to time.</p>
+      <p><b>Inferred, not confirmed:</b> Baker’s firmware is closed. The Bluetooth packets are Adafruit’s documented Control Pad format, which the buoys must accept since they work with Bluefruit. The exact echo texts and step sizes come from the manual and may differ slightly; the app reads the hub’s replies to stay on track and stops if it can’t confirm a step. The Log tab shows everything sent and received.</p>
+    </div>
+    <p class="note" id="version"></p>
+  </section>
+</main>
+
+<nav id="tabs">
+  <button data-tab="map" class="active">🗺<span>Map</span></button>
+  <button data-tab="drive">🧭<span>Drive</span></button>
+  <button data-tab="fleet">⚓<span>Fleet</span></button>
+  <button data-tab="pad">🎮<span>Pad</span></button>
+  <button data-tab="log">📜<span>Log</span></button>
+  <button data-tab="setup">⚙<span>Setup</span></button>
+</nav>
+
+<!-- overlays -->
+<div id="progress" class="overlay hidden">
+  <div class="sheet">
+    <h3 id="progTitle">Working…</h3>
+    <p id="progStep"></p>
+    <div class="bar"><div id="progBar"></div></div>
+    <p class="note">This is a macro: it presses Control Pad buttons for you and checks the hub’s replies.</p>
+    <button class="btn big danger" id="btnCancel">✕ Cancel</button>
+  </div>
+</div>
+<div id="sheet" class="overlay hidden"><div class="sheet" id="sheetBody"></div></div>
+<div id="toast" class="toast hidden"></div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="vendor/geomagnetism.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
